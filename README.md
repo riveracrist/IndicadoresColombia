@@ -1,87 +1,189 @@
 # Indicadores económicos de Colombia
 
-Aplicación Python para recopilar TRM, precios promedio ponderados de acciones e IPC desde publicaciones oficiales, guardar históricos CSV en Google Drive y generar un informe semanal HTML.
+[![CI](https://github.com/riveracrist/IndicadoresColombia/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/riveracrist/IndicadoresColombia/actions/workflows/ci.yml)
+[![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Docker](https://img.shields.io/badge/Docker-supported-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
 
-## Fuentes implementadas
+> Aplicación para recopilar indicadores económicos oficiales de Colombia, mantener sus históricos y generar un informe semanal en HTML.
 
-- **TRM:** API REST SDMX oficial del Banco de la República, flujo `DF_TRM`, serie diaria COP/USD en CSV. La observación de prueba del 2026-12-11 (3.530,93 COP/USD) se cotejó con la SFC y la extracción real local del 2026-12-14 guardó 3.507,07 COP/USD. El extractor valida fecha y dimensiones de serie antes de guardar.
-- **Acciones:** páginas y series Excel publicadas por la SFC para Ecopetrol, Grupo Nutresa y Grupo ISA. Se usa el precio promedio ponderado diario y se conserva la última fecha reportada de cada semana.
-- **IPC:** boletín técnico PDF enlazado desde la página de información técnica del DANE. Se extraen las variaciones mensual y anual del total nacional; el proceso falla de forma cerrada si no puede verificar periodo, publicación y ambas cifras.
+El proyecto obtiene la tasa de cambio representativa del mercado (TRM), precios de acciones e índice de precios al consumidor (IPC) desde fuentes oficiales. Valida y conserva la procedencia de los datos, los guarda en archivos CSV —localmente o en Google Drive— y genera reportes reproducibles.
 
-Las URLs de origen se guardan con cada registro. No se consultan plataformas comerciales ni agregadores.
+## Contenido
+
+- [Indicadores y fuentes](#indicadores-y-fuentes)
+- [Funciones principales](#funciones-principales)
+- [Aplicaciones](#aplicaciones)
+- [Requisitos](#requisitos)
+- [Instalación](#instalación)
+- [Uso](#uso)
+- [Almacenamiento](#almacenamiento)
+- [Google Drive](#google-drive)
+- [Docker](#docker)
+- [Automatización](#automatización)
+- [Pruebas](#pruebas)
+
+## Indicadores y fuentes
+
+| Indicador | Fuente | Datos recopilados |
+|---|---|---|
+| TRM | API SDMX del Banco de la República, flujo `DF_TRM` | Serie diaria COP/USD y fecha de vigencia publicada |
+| Acciones | Publicaciones y archivos de la Superintendencia Financiera de Colombia (SFC) | Precio promedio ponderado de Ecopetrol, Grupo Nutresa y Grupo ISA; se conserva la última fecha negociada de cada semana |
+| IPC | Boletines técnicos del Departamento Administrativo Nacional de Estadística (DANE) | Variaciones mensual y anual del total nacional |
+
+Cada observación conserva información de la fuente oficial. El programa valida los campos y periodos antes de guardar; si no puede verificar los datos, la tarea termina con error.
+
+## Funciones principales
+
+- Recolección independiente por indicador o ejecución conjunta.
+- Históricos CSV con claves para actualizar registros sin duplicarlos.
+- Almacenamiento local o en una carpeta de Google Drive.
+- Informe semanal HTML con datos recientes, periodos de referencia, comparaciones y enlaces a las fuentes.
+- Carga histórica inicial del IPC mediante `backfill`.
+- Interfaz de línea de comandos, imagen Docker y workflows de GitHub Actions.
+
+## Aplicaciones
+
+Los datos pueden servir como insumo para:
+
+- Informes financieros y económicos de empresas o equipos de análisis.
+- Seguimiento de presupuestos y costos de proyectos expuestos a variaciones de tasa de cambio o inflación.
+- Monitoreo de precios de acciones para análisis internos y académicos.
+- Flujos de datos que alimenten hojas de cálculo, tableros o reportes propios.
+- Ejercicios de investigación, docencia y análisis histórico de la economía colombiana.
+
+El proyecto recopila y organiza datos publicados por fuentes oficiales; no produce proyecciones ni recomendaciones de inversión.
 
 ## Requisitos
 
-- Python 3.14 (el entorno local validado usa esa versión), o Docker. Docker y todos los workflows de GitHub Actions usan Python 3.14.
-- Para almacenamiento remoto: credenciales OAuth de escritorio de Google Cloud y acceso institucional a una carpeta de Drive.
-- El desarrollo local puede ejecutarse sin Drive y guardar datos en `data/`. Las tareas de GitHub Actions requieren Drive.
+- Python 3.12 o superior. Docker y GitHub Actions usan Python 3.14.
+- Acceso a internet para consultar las fuentes oficiales.
+- Opcional: una cuenta de Google con acceso a una carpeta de Drive para almacenamiento remoto.
 
-## Instalación local
+## Instalación
+
+Desde la raíz del repositorio, crea un entorno virtual e instala la aplicación:
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\\Scripts\\activate
-python -m pip install -e '.[dev]'
 ```
 
-La aplicación lee directamente el entorno del proceso. Exporta las variables requeridas en la terminal o configura las variables en tu entorno. `.env.example` es una plantilla de referencia; no guardes credenciales en un archivo versionado.
-
-## Comandos
+Actívalo según tu sistema:
 
 ```bash
+# Linux o macOS
+source .venv/bin/activate
+
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+```
+
+Instala el paquete y sus dependencias de desarrollo:
+
+```bash
+python -m pip install -e ".[dev]"
+```
+
+## Uso
+
+El comando instalado es `indicadores-co`:
+
+```bash
+# Recolectar un indicador
 indicadores-co run trm
 indicadores-co run actions
 indicadores-co run ipc
+
+# Recolectar los tres indicadores y generar el informe
 indicadores-co run all
-indicadores-co backfill ipc
+
+# Generar o actualizar el informe a partir de los históricos existentes
 indicadores-co report
+
+# Cargar el histórico inicial del IPC
+indicadores-co backfill ipc
+
+# Autorizar Google Drive y comprobar el acceso a la carpeta
 indicadores-co auth
 ```
 
-`indicadores-co backfill ipc` carga la serie mensual del anexo histórico DANE guardado en `data/anex-IPC-Variacion-nov2026.xlsx` y recupera las variaciones anuales desde los boletines oficiales de enero de 2025 hasta el último mes del anexo. Es una carga idempotente; el comando mensual `run ipc` sigue procesando únicamente el boletín más reciente.
+`run ipc` procesa la publicación más reciente del DANE. `backfill ipc` carga el histórico inicial y necesita el archivo oficial `anex-IPC-Variacion-nov2026.xlsx` dentro de `data/`.
 
-Para retomar el desarrollo desde el estado actual, empieza por [`CONTINUIDAD_SESION.md`](CONTINUIDAD_SESION.md). La ejecución local no necesita Drive. Para evitar que credenciales OAuth existentes redirijan las escrituras, el documento incluye los comandos de modo local.
+Si una fuente falla durante `run all`, la ejecución termina con error; el informe no se presenta como actualizado si la recolección no terminó correctamente.
 
-También se puede ejecutar sin instalar el entrypoint:
+## Almacenamiento
 
-```bash
-PYTHONPATH=src python -m colombia_indicators.cli run all
-```
+Sin configuración de Drive, los archivos se guardan localmente:
 
-`run all` recolecta TRM, acciones e IPC y luego genera el informe. Los errores de una fuente terminan la tarea con código distinto de cero; no se reemplazan datos válidos por valores ausentes.
+- `data/trm_diaria.csv`
+- `data/acciones_semanales.csv`
+- `data/inflacion_mensual.csv`
+- Informes HTML en `reports/`
+
+Las ejecuciones normales actualizan los históricos existentes y evitan duplicados. La tarea de acciones vuelve a procesar las series publicadas por la SFC y reemplaza la serie correspondiente para reflejar correcciones o semanas retiradas. El backfill de IPC es idempotente y se puede repetir.
+
+Al configurar Drive, la aplicación busca y actualiza esos archivos en la carpeta indicada; los crea si todavía no existen. No crea una carpeta nueva por cada ejecución.
 
 ## Google Drive
 
-Drive se autoriza mediante OAuth en nombre del usuario institucional. En Google Cloud habilita Drive API, configura la pantalla de consentimiento según las políticas de tu organización y crea credenciales OAuth de tipo **Aplicación de escritorio**. Guarda el JSON fuera del repositorio. Configura `GOOGLE_OAUTH_CLIENT_FILE` con esa ruta y `GOOGLE_DRIVE_FOLDER_ID` con el ID de una carpeta a la que tu usuario ya tenga acceso.
+Para usar almacenamiento remoto:
 
-Ejecuta `indicadores-co auth`: se abrirá el navegador para autorizar tu cuenta y se comprobará que puede crear archivos en la carpeta. El token se guarda por defecto en `~/.config/indicadores-co/token.json` con permisos privados; puedes cambiar la ruta con `GOOGLE_OAUTH_TOKEN_FILE`. El permiso solicitado es `https://www.googleapis.com/auth/drive` porque el programa necesita localizar, leer y actualizar sus CSV e informes dentro de la carpeta. Trata el token como una credencial secreta. La aplicación mantiene allí `trm_diaria.csv`, `acciones_semanales.csv`, `inflacion_mensual.csv` e informes HTML.
+1. En Google Cloud, habilita Google Drive API y crea credenciales OAuth de tipo **Aplicación de escritorio**.
+2. Guarda el archivo de credenciales fuera del repositorio.
+3. Configura `GOOGLE_OAUTH_CLIENT_FILE` con la ruta de ese archivo y `GOOGLE_DRIVE_FOLDER_ID` con el ID de una carpeta a la que tu cuenta de Google tenga acceso.
+4. Ejecuta `indicadores-co auth` y autoriza la cuenta de Google en el navegador.
 
-Para ejecuciones sin navegador, como GitHub Actions, guarda el JSON del token autorizado en el secreto `GOOGLE_OAUTH_TOKEN_JSON` y el ID de carpeta en la variable/secreto `GOOGLE_DRIVE_FOLDER_ID`; las tareas requieren `REQUIRE_GOOGLE_DRIVE=true`. No imprimas ni publiques el token. Si la política institucional bloquea la autorización de aplicaciones OAuth o el permiso de Drive, solicita al administrador que autorice el cliente OAuth.
+El token se guarda por defecto en `~/.config/indicadores-co/token.json`; `GOOGLE_OAUTH_TOKEN_FILE` permite elegir otra ruta. Trata el token y el archivo de credenciales como secretos. No los agregues al repositorio.
+
+### GitHub Actions
+
+Para los workflows con acceso a Drive, configura estos **repository secrets** en GitHub:
+
+- `GOOGLE_OAUTH_TOKEN_JSON`: contenido JSON del token OAuth autorizado.
+- `GOOGLE_DRIVE_FOLDER_ID`: ID de la carpeta de Drive.
+
+Los workflows configuran `REQUIRE_GOOGLE_DRIVE=true` para fallar si Drive no está disponible. Nunca imprimas los secretos en logs ni los incluyas en el código.
 
 ## Docker
 
+Construye la imagen:
+
 ```bash
 docker build -t indicadores-co .
-docker run --rm \
-  -e GOOGLE_OAUTH_TOKEN_JSON \
-  -e GOOGLE_DRIVE_FOLDER_ID \
-  -e REQUIRE_GOOGLE_DRIVE=true \
-  indicadores-co run all
 ```
 
-## Desarrollo y pruebas
+Para probar una tarea en modo local y conservar los datos en la carpeta `data/` del proyecto, en Linux o macOS:
+
+```bash
+mkdir -p data
+docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  --mount "type=bind,src=$PWD/data,dst=/app/data" \
+  -e DATA_DIR=/app/data \
+  indicadores-co run trm
+```
+
+Para usar Drive desde Docker, proporciona las variables `GOOGLE_OAUTH_TOKEN_JSON`, `GOOGLE_DRIVE_FOLDER_ID` y `REQUIRE_GOOGLE_DRIVE=true` mediante el entorno o un archivo de variables guardado fuera del repositorio. El comando predeterminado de la imagen es `run all`; puedes reemplazarlo pasando otro comando, como `run trm`.
+
+## Automatización
+
+El repositorio incluye estos workflows:
+
+| Workflow | Ejecución programada | Ejecución manual |
+|---|---|---|
+| CI | En cada push y pull request | Sí |
+| TRM diaria | Todos los días | Sí |
+| Acciones semanales | Viernes | Sí |
+| IPC mensual | Día 15 de cada mes | Sí |
+| Informe semanal | Domingos | Sí |
+
+Los horarios cron están definidos en UTC. Las tareas usan Python 3.14. CI instala las dependencias de desarrollo y ejecuta las pruebas; los workflows operativos requieren los secretos de Google Drive.
+
+## Pruebas
+
+Instala las dependencias de desarrollo y ejecuta:
 
 ```bash
 python -m pytest
 ```
 
-Las pruebas unitarias usan respuestas guardadas/simuladas y no dependen de internet o de Drive. La comprobación de servicios reales debe ejecutarse manualmente en un entorno autorizado y con secretos configurados.
-
-## Documentación del proyecto
-
-- [Propuesta inicial](PROPUESTA_INICIAL.html)
-- [Plan de trabajo](PLAN_TRABAJO.html)
-- [Bitácora](BITACORA.html)
-- [Continuidad para retomar en otra sesión](CONTINUIDAD_SESION.md)
-
-La bitácora registra decisiones, tareas realizadas, bloqueos y el estado vigente del desarrollo.
+Las pruebas unitarias usan respuestas guardadas o simuladas, por lo que no requieren acceso a internet ni a Google Drive.
